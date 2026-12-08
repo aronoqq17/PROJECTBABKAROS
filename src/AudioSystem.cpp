@@ -3,30 +3,26 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <utility>
 
 AudioSystem& AudioSystem::GetInstance() {
     static AudioSystem instance;
     return instance;
 }
 
-AudioSystem::~AudioSystem() {
-    Shutdown();
-}
+AudioSystem::~AudioSystem() { Shutdown(); }
 
 bool AudioSystem::Initialize(const std::string& assetDirectory) {
     if (audioReady_) return true;
     if (!IsAudioDeviceReady()) InitAudioDevice();
     audioReady_ = IsAudioDeviceReady();
     if (!audioReady_) return false;
-
-    const std::filesystem::path audioPath = std::filesystem::path(assetDirectory) / "audio";
-    LoadSoundIfPresent("flamethrower", (audioPath / "flamethrower.wav").string());
-    LoadSoundIfPresent("minigun", (audioPath / "minigun.wav").string());
-    LoadSoundIfPresent("hit", (audioPath / "hit.wav").string());
-    LoadSoundIfPresent("pickup", (audioPath / "pickup.wav").string());
-    LoadSoundIfPresent("omen", (audioPath / "omen.wav").string());
-    LoadMusicIfPresent("village_bass", (audioPath / "village_bass.ogg").string());
+    const std::filesystem::path root = std::filesystem::path(assetDirectory) / "audio";
+    LoadSoundIfPresent("flamethrower", (root / "flamethrower.wav").string());
+    LoadSoundIfPresent("minigun", (root / "minigun.wav").string());
+    LoadSoundIfPresent("hit", (root / "hit.wav").string());
+    LoadSoundIfPresent("pickup", (root / "pickup.wav").string());
+    LoadSoundIfPresent("omen", (root / "omen.wav").string());
+    LoadMusicIfPresent("village_bass", (root / "village_bass.ogg").string());
     return true;
 }
 
@@ -61,11 +57,9 @@ void AudioSystem::Shutdown() noexcept {
 }
 
 void AudioSystem::Update() {
-    if (!audioReady_) return;
-    if (!activeMusic_.empty()) {
-        const auto found = music_.find(activeMusic_);
-        if (found != music_.end()) UpdateMusicStream(found->second);
-    }
+    if (!audioReady_ || activeMusic_.empty()) return;
+    const auto found = music_.find(activeMusic_);
+    if (found != music_.end()) UpdateMusicStream(found->second);
 }
 
 void AudioSystem::PlayMusic(const std::string& name, float volume) {
@@ -94,19 +88,18 @@ void AudioSystem::PlaySound(const std::string& name, float volume) {
     ::PlaySound(found->second);
 }
 
-void AudioSystem::playSpatialSound(const std::string& name, Vector2 sourcePos, Vector2 listenerPos) {
+void AudioSystem::playSpatialSound(const std::string& name, Vector3 sourcePos, Vector3 listenerPos) {
     if (!audioReady_) return;
     const auto found = sounds_.find(name);
     if (found == sounds_.end()) return;
-
-    constexpr float maximumAudibleDistance = 900.0F;
+    constexpr float maximumDistance = 28.0F;
     const float dx = sourcePos.x - listenerPos.x;
     const float dy = sourcePos.y - listenerPos.y;
-    const float distance = std::sqrt(dx * dx + dy * dy);
-    const float attenuation = std::clamp(1.0F - distance / maximumAudibleDistance, 0.0F, 1.0F);
-    const float pan = std::clamp(0.5F + (dx / maximumAudibleDistance) * 0.5F, 0.0F, 1.0F);
-    if (attenuation <= 0.015F) return;
-
+    const float dz = sourcePos.z - listenerPos.z;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float attenuation = std::clamp(1.0F - distance / maximumDistance, 0.0F, 1.0F);
+    const float pan = std::clamp(0.5F + dx / (2.0F * maximumDistance), 0.0F, 1.0F);
+    if (attenuation < 0.015F) return;
     SetSoundVolume(found->second, attenuation);
     SetSoundPan(found->second, pan);
     ::PlaySound(found->second);
